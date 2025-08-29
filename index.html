@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hot Hand: A Couple's Card Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, where, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId;
+        let isAuthReady = false;
+
+        const virtualDares = [
+            "Send your partner a teasing picture of what you're wearing.",
+            "Write a naughty text message about what you want to do to your partner later.",
+            "Describe a secret fantasy you have in vivid detail.",
+            "Give your partner a private, erotic show via video call.",
+            "Find an erotic photo online that you find arousing and share it with your partner.",
+            "Tell your partner one part of their body you can't stop thinking about.",
+            "Send a voice note whispering something dirty into their ear.",
+            "Tell your partner to take off one piece of clothing, and they have to do it on video.",
+            "Share a picture of an item you want to use in a future fantasy.",
+            "Describe the last time you masturbated and what you were thinking about.",
+            "Send a short, kinky video to your partner.",
+            "Tell your partner a new pet name you want to call them.",
+            "Flirt with your partner as if you've just met, only using text.",
+            "Send a picture of your favorite underwear.",
+            "Describe a sexual sound you find arousing.",
+            "Confess a kinky fantasy you've always wanted to try.",
+            "Tell your partner exactly what you would do if you were in the room with them right now.",
+            "Send a short video of you slowly taking off your shirt/blouse.",
+            "Tell your partner what you're wearing, piece by piece.",
+            "Write a short erotic story about the two of you and send it to your partner.",
+            "Send a picture of your hands wrapped around an object that represents your desire.",
+            "Describe a previous sexual experience in a single, vivid sentence.",
+            "Send a picture of your shadow in a suggestive pose.",
+            "Tell your partner a new fantasy you've just come up with.",
+            "Send a picture of your legs from the knee down, hinting at what's above.",
+            "Describe a fantasy involving a location you've both been to.",
+            "Send a video of your mouth and lips, teasing them.",
+            "Tell your partner what you're doing to get yourself in the mood right now.",
+            "Send a picture of your reflection in a mirror, showing just enough to be tantalizing.",
+            "Describe the feeling of a particular touch you crave from your partner.",
+            "Send a voice note telling your partner what you're doing with your hands.",
+            "Describe the way your partner smells when they are at their most aroused.",
+            "Send a picture of the back of your neck or your collarbone.",
+            "Tell your partner one kinky secret you've been keeping from them.",
+            "Send a picture of your feet teasingly playing with something.",
+            "Describe the way you would tie up your partner.",
+            "Send a picture of your favorite toy, even if it's not a sex toy.",
+            "Describe a sexual scenario you've played out in your head.",
+            "Send a video of you biting your lower lip and looking at the camera.",
+            "Describe the feeling of a cold drink or ice cube on a particular part of your body.",
+            "Send a picture of your waist or lower back.",
+            "Tell your partner what song you'd like to hear while being intimate.",
+            "Send a video of you slowly touching yourself in a suggestive manner.",
+            "Describe a sound your partner makes that drives you wild.",
+            "Send a picture of yourself wearing a blindfold.",
+            "Describe how you would use a feather or silk scarf on your partner.",
+            "Send a picture of your chest, with a hint of cleavage.",
+            "Describe what you would do to your partner's hands.",
+            "Send a picture of your back, with just a hint of your butt showing.",
+            "Describe how you would use a piece of rope or a tie on your partner.",
+            "Send a picture of your feet in a suggestive pose.",
+            "Describe a fantasy involving a food item.",
+            "Send a picture of your lips and teeth, teasing a smile.",
+            "Describe how you would use a candle or wax on your partner.",
+            "Send a picture of your silhouette in a window or doorway.",
+            "Describe how you would tease your partner using a piece of fruit.",
+            "Send a picture of your legs wrapped around something.",
+            "Send your partner a picture of your boobs.",
+            "Send your partner a picture of your butt from behind.",
+            "Send your partner a picture of your dick from the side.",
+            "Send a photo of your breasts with one hand covering a nipple.",
+            "Take a picture of your butt while you're wearing tight underwear.",
+            "Send a picture of your dick with your balls in the foreground.",
+            "Send a photo of your boobs from a low angle.",
+            "Send a picture of your butt while you're bent over.",
+            "Take a picture of your dick and balls with a cockring on."
+        ];
+
+        const inPersonDares = [
+            "Give your partner a 60-second sensual massage, starting at their shoulders and moving down.",
+            "Blindfold your partner and touch them with a different texture, having them guess what it is.",
+            "Whisper a secret fantasy into your partner's ear while they're blindfolded.",
+            "Take off one article of your clothing, with your partner's help.",
+            "Slowly take a bite of food and feed the rest to your partner, using your fingers.",
+            "Give your partner a deep, long kiss without using your hands.",
+            "Trace a message on your partner's back with your fingers, and have them guess what it says.",
+            "Gently kiss every part of your partner's face, neck, and shoulders.",
+            "Let your partner blindfold you and guide you to an object they want you to touch.",
+            "Kiss your partner's hand, arm, and up their shoulder, teasingly.",
+            "Give your partner a foot rub while whispering something dirty to them.",
+            "Describe a sexual scenario you'd like to recreate from a movie.",
+            "Let your partner tell you what to do with your hands for 30 seconds.",
+            "Slowly take off your partner's socks and shoes, teasing their feet.",
+            "Tell your partner a new kink you're interested in exploring.",
+            "Kiss your partner's spine, from the base of their neck to the small of their back.",
+            "Have your partner sit down and give them a sensual scalp massage.",
+            "Slowly remove your partner's top, taking your time and making it last.",
+            "Let your partner tie a soft piece of fabric around your wrist.",
+            "Lick or kiss your partner's earlobe.",
+            "Trace a shape on your partner's inner thigh, and have them guess what it is.",
+            "Have your partner tell you a dirty joke, and you have to react with only your body language.",
+            "Let your partner decide what article of clothing you have to take off next.",
+            "Use a feather to tickle your partner's skin, starting at their feet and working your way up.",
+            "Seductively whisper something you want to do to your partner tonight.",
+            "Give your partner a lap dance, even if you're both fully clothed.",
+            "Tell your partner three things you want to do to them that you've never done before.",
+            "Let your partner use a piece of ice to trace a path on their skin.",
+            "Blindfold your partner and give them a taste of a sweet food or drink.",
+            "Lick a line of chocolate syrup off your partner's chest.",
+            "Use your tongue to trace the outline of your partner's lips.",
+            "Have your partner close their eyes and kiss a spot on their body that you've never kissed before.",
+            "Gently bite your partner's neck or earlobe.",
+            "Take your partner's hand and kiss the palm of it sensually.",
+            "Massage your partner's shoulders with your thumbs, while whispering a fantasy into their ear.",
+            "Use a blindfold to explore your partner's body with only your lips.",
+            "Give your partner a back scratch that goes from light and teasing to firm and deep.",
+            "Use a silk scarf or tie to gently restrain your partner's hands for a minute.",
+            "Take your partner's clothing off very slowly, one piece at a time.",
+            "Give your partner a tantalizing foot massage.",
+            "Run your hands through your partner's hair while whispering how much you desire them.",
+            "Tell your partner what position you want to try next and why.",
+            "Breathe heavily on your partner's neck while holding them from behind.",
+            "Make a sound that you find arousing and have your partner guess what it is.",
+            "Gently spank your partner's butt while they count to ten.",
+            "Use a piece of fruit to tantalize your partner's senses.",
+            "Lick the path from your partner's belly button to their hip bone.",
+            "Have your partner close their eyes and tell them a sexual secret you've never told anyone.",
+            "Kiss your partner's hand and lick their fingers one by one.",
+            "Take your partner's hand and place it on a part of your body you want them to touch.",
+            "Give your partner a slow, tantalizing kiss on their earlobe.",
+            "Gently slap your partner's face, but only if they are okay with it.",
+            "Run your hands over your partner's body, tracing a path you want to explore later.",
+            "Whisper a dirty thought you have about your partner while they're cooking or doing a chore.",
+            "Trace a heart on your partner's chest with your finger, then kiss it.",
+            "Tell your partner a new nickname for their genitals.",
+            "Make a suggestive sound and have your partner guess what you were doing.",
+            "Give your partner a full body kiss from the neck down.",
+            "Whisper your deepest sexual desire to your partner.",
+            "Seductively bite your partner's lip.",
+            "Give your partner a light spank and tell them they've been naughty."
+        ];
+        
+        let dares = [];
+        let drawnDares = [];
+        let isReshuffling = false;
+        let gameMode = 'inPerson';
+        let gameRef;
+        let chatRef;
+        let unsubscribe;
+        let unsubscribeChat;
+
+        // Get references to DOM elements
+        const cardWrapper = document.getElementById('card-wrapper');
+        const cardInner = document.getElementById('card-inner');
+        const cardText = document.getElementById('card-text');
+        const showDareBtn = document.getElementById('show-dare-btn');
+        const dareModal = document.getElementById('dare-modal');
+        const closeModalBtn = document.querySelector('.close');
+        const dareInput = document.getElementById('dare-input');
+        const addDareBtn = document.getElementById('add-dare-btn');
+        const dareList = document.getElementById('dare-list');
+        const gameSetup = document.getElementById('game-setup');
+        const gameArea = document.getElementById('game-area');
+        const createGameBtn = document.getElementById('create-game-btn');
+        const joinGameBtn = document.getElementById('join-game-btn');
+        const gameIdInput = document.getElementById('game-id-input');
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const gameIdDisplay = document.getElementById('game-id-display');
+        const statusMessage = document.getElementById('status-message');
+        const modeInPersonBtn = document.getElementById('mode-in-person');
+        const modeVirtualBtn = document.getElementById('mode-virtual');
+        const gameTitle = document.getElementById('game-title');
+        const gameSubtitle = document.getElementById('game-subtitle');
+        const dareBtnText = document.getElementById('dare-btn-text');
+        const leaveGameBtn = document.getElementById('leave-game-btn');
+        const playerList = document.getElementById('player-list');
+        const dareHistoryList = document.getElementById('dare-history-list');
+        const chatLog = document.getElementById('chat-log');
+        const chatInput = document.getElementById('chat-input');
+        const sendChatBtn = document.getElementById('send-chat-btn');
+        
+        // Function to set up Firebase and authenticate
+        const setupFirebase = async () => {
+            if (!firebaseConfig) {
+                statusMessage.textContent = 'Firebase config not found. Cannot enable multiplayer.';
+                console.error('Firebase config not found.');
+                return;
+            }
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        isAuthReady = true;
+                        gameSetup.style.display = 'flex';
+                        console.log("Firebase initialized and user authenticated.");
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const gameIdFromUrl = urlParams.get('gameId');
+                        if (gameIdFromUrl) {
+                            gameIdInput.value = gameIdFromUrl;
+                            joinGame();
+                        }
+                    } else {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase initialization or authentication failed:", error);
+                statusMessage.textContent = 'Failed to connect to multiplayer. You can still play solo.';
+            }
+        };
+
+        // Function to shuffle the dares array
+        const shuffleDares = (array) => {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        };
+
+        const updateGameModeUI = () => {
+            if (gameMode === 'virtual') {
+                modeVirtualBtn.classList.add('active');
+                modeInPersonBtn.classList.remove('active');
+                gameTitle.textContent = "Virtual Hot Hand 📱";
+                gameSubtitle.textContent = "A game for remote intimacy and exploration.";
+            } else {
+                modeInPersonBtn.classList.add('active');
+                modeVirtualBtn.classList.remove('active');
+                gameTitle.textContent = "In-Person Hot Hand 🔥";
+                gameSubtitle.textContent = "A game for shared touch and physical exploration.";
+            }
+        };
+        
+        const setGameMode = async (mode) => {
+            if (gameRef) {
+                 await setDoc(gameRef, { mode }, { merge: true });
+            }
+            gameMode = mode;
+            updateGameModeUI();
+        }
+
+        // Function to create a new game
+        const createGame = async () => {
+            if (!db || !isAuthReady) return;
+            statusMessage.textContent = 'Creating game...';
+            const uniqueId = Math.random().toString(36).substring(2, 8).toUpperCase();
+            gameRef = doc(db, 'artifacts', appId, 'public', 'data', 'games', uniqueId);
+            chatRef = collection(db, 'artifacts', appId, 'public', 'data', 'games', uniqueId, 'chat');
+
+            const initialDares = gameMode === 'inPerson' ? [...inPersonDares] : [...virtualDares];
+            
+            try {
+                await setDoc(gameRef, {
+                    gameId: uniqueId,
+                    players: [userId],
+                    mode: gameMode,
+                    dares: shuffleDares(initialDares),
+                    currentDare: null,
+                    dareHistory: [],
+                    createdAt: new Date()
+                });
+
+                gameIdDisplay.textContent = uniqueId;
+                gameIdInput.value = uniqueId;
+                enterGame();
+            } catch (error) {
+                statusMessage.textContent = 'Failed to create game. Try again.';
+                console.error('Error creating game:', error);
+            }
+        };
+
+        // Function to join an existing game
+        const joinGame = async () => {
+            if (!db || !isAuthReady) return;
+            const gameId = gameIdInput.value.trim().toUpperCase();
+            if (!gameId) {
+                statusMessage.textContent = 'Please enter a Game ID.';
+                return;
+            }
+            gameRef = doc(db, 'artifacts', appId, 'public', 'data', 'games', gameId);
+            chatRef = collection(db, 'artifacts', appId, 'public', 'data', 'games', gameId, 'chat');
+            statusMessage.textContent = 'Joining game...';
+
+            try {
+                const gameDoc = await getDoc(gameRef);
+                if (gameDoc.exists()) {
+                    const data = gameDoc.data();
+                    if (!data.players.includes(userId)) {
+                        await setDoc(gameRef, { players: [...data.players, userId] }, { merge: true });
+                    }
+                    gameIdDisplay.textContent = gameId;
+                    enterGame();
+                } else {
+                    statusMessage.textContent = 'Game not found. Check the ID and try again.';
+                }
+            } catch (error) {
+                statusMessage.textContent = 'Failed to join game. Try again.';
+                console.error('Error joining game:', error);
+            }
+        };
+
+        // Function to draw a new card from the database
+        const drawCard = async () => {
+            if (isReshuffling || !gameRef) return;
+            const gameDoc = await getDoc(gameRef);
+            const data = gameDoc.data();
+            let currentDares = data.dares;
+            let dareHistory = data.dareHistory;
+
+            if (currentDares.length === 0) {
+                // All cards have been drawn, reshuffle the deck from the existing dares
+                cardText.textContent = "Deck reshuffled! Draw again.";
+                cardInner.classList.remove('flipped');
+                isReshuffling = true;
+                setTimeout(async () => {
+                    const allDares = data.initialDares || (gameMode === 'inPerson' ? inPersonDares : virtualDares);
+                    const reshuffledDares = shuffleDares(allDares);
+                    await setDoc(gameRef, { dares: reshuffledDares, currentDare: null, dareHistory: [] }, { merge: true });
+                    isReshuffling = false;
+                }, 2000);
+                return;
+            }
+            
+            const drawnDare = currentDares.shift();
+            dareHistory.push(drawnDare);
+
+            await setDoc(gameRef, {
+                dares: currentDares,
+                dareHistory: dareHistory,
+                currentDare: drawnDare
+            }, { merge: true });
+        };
+
+        // Function to enter the game and listen for real-time updates
+        const enterGame = () => {
+            gameSetup.style.display = 'none';
+            gameArea.style.display = 'flex';
+
+            // Set up real-time listener for the game document
+            unsubscribe = onSnapshot(gameRef, (docSnapshot) => {
+                if (docSnapshot.exists()) {
+                    const data = docSnapshot.data();
+                    if (data.currentDare) {
+                        cardText.textContent = data.currentDare;
+                        cardInner.classList.add('flipped');
+                    } else {
+                        cardText.textContent = "";
+                        cardInner.classList.remove('flipped');
+                    }
+                    if (data.mode) {
+                        gameMode = data.mode;
+                        updateGameModeUI();
+                    }
+                    if (data.players) {
+                        renderPlayers(data.players);
+                    }
+                    if (data.dareHistory) {
+                        renderDareHistory(data.dareHistory);
+                    }
+                }
+            });
+
+            // Set up real-time listener for the chat messages
+            unsubscribeChat = onSnapshot(query(chatRef), (snapshot) => {
+                let messages = [];
+                snapshot.forEach(doc => {
+                    messages.push(doc.data());
+                });
+                renderChat(messages);
+            });
+        };
+
+        const sendMessage = async () => {
+            const message = chatInput.value.trim();
+            if (message && chatRef) {
+                await addDoc(chatRef, {
+                    senderId: userId,
+                    text: message,
+                    timestamp: new Date()
+                });
+                chatInput.value = '';
+                chatLog.scrollTop = chatLog.scrollHeight;
+            }
+        };
+
+        const renderPlayers = (players) => {
+            playerList.innerHTML = players.map(uid => `<li class="p-2 bg-pink-700/30 rounded-full text-xs truncate">${uid}</li>`).join('');
+        };
+
+        const renderDareHistory = (history) => {
+            dareHistoryList.innerHTML = history.reverse().slice(0, 5).map(dare => `<li class="p-2 text-sm text-gray-300 font-light truncate">${dare}</li>`).join('');
+        };
+
+        const renderChat = (messages) => {
+            chatLog.innerHTML = messages.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate())
+                .map(msg => `
+                <div class="mb-2 p-2 rounded-lg ${msg.senderId === userId ? 'bg-purple-700/50 self-end text-right' : 'bg-gray-700/50 self-start text-left'}">
+                    <span class="text-xs text-yellow-300 font-bold">${msg.senderId === userId ? 'You' : 'Partner'}:</span>
+                    <p class="text-white text-sm">${msg.text}</p>
+                </div>
+            `).join('');
+            chatLog.scrollTop = chatLog.scrollHeight;
+        };
+
+        const leaveGame = () => {
+            if (unsubscribe) unsubscribe();
+            if (unsubscribeChat) unsubscribe();
+            gameArea.style.display = 'none';
+            gameSetup.style.display = 'flex';
+            statusMessage.textContent = 'You have left the game.';
+        };
+
+        // Function to render the list of dares in the modal
+        const renderDareList = async () => {
+            dareList.innerHTML = '';
+            const gameDoc = await getDoc(gameRef);
+            const data = gameDoc.data();
+            const daresArray = data.dares;
+            
+            daresArray.forEach((dare, index) => {
+                const li = document.createElement('li');
+                li.className = 'flex justify-between items-center p-3 bg-gray-700 rounded-lg shadow-inner';
+                li.innerHTML = `
+                    <p class="text-white text-sm flex-1 mr-4">${dare}</p>
+                    <button class="remove-btn bg-red-500 hover:bg-red-600 text-white font-bold p-2 rounded-full leading-none transition-transform transform hover:scale-110" data-index="${index}">&times;</button>
+                `;
+                dareList.appendChild(li);
+            });
+            document.querySelectorAll('.remove-btn').forEach(button => {
+                button.addEventListener('click', async (event) => {
+                    const index = parseInt(event.target.dataset.index);
+                    const updatedDares = daresArray.filter((_, i) => i !== index);
+                    if (gameRef) {
+                        await setDoc(gameRef, { dares: updatedDares }, { merge: true });
+                    }
+                    renderDareList();
+                });
+            });
+        };
+
+        // Event listeners
+        createGameBtn.addEventListener('click', createGame);
+        joinGameBtn.addEventListener('click', joinGame);
+        
+        cardWrapper.addEventListener('click', drawCard);
+        
+        modeInPersonBtn.addEventListener('click', () => setGameMode('inPerson'));
+        modeVirtualBtn.addEventListener('click', () => setGameMode('virtual'));
+
+        showDareBtn.addEventListener('click', async () => {
+            await renderDareList();
+            dareModal.style.display = 'block';
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            dareModal.style.display = 'none';
+        });
+
+        window.addEventListener('click', (event) => {
+            if (event.target == dareModal) {
+                dareModal.style.display = 'none';
+            }
+        });
+
+        addDareBtn.addEventListener('click', async () => {
+            const newDare = dareInput.value.trim();
+            if (newDare && gameRef) {
+                const gameDoc = await getDoc(gameRef);
+                const data = gameDoc.data();
+                const daresArray = data.dares;
+                daresArray.push(newDare);
+                dareInput.value = '';
+                await setDoc(gameRef, { dares: daresArray }, { merge: true });
+                renderDareList();
+            }
+        });
+        
+        copyLinkBtn.addEventListener('click', () => {
+            const gameId = gameIdInput.value;
+            const tempInput = document.createElement('textarea');
+            const link = `${window.location.href.split('?')[0]}?gameId=${gameId}`;
+            tempInput.value = link;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            statusMessage.textContent = 'Link copied! Share it with your partner.';
+        });
+
+        leaveGameBtn.addEventListener('click', leaveGame);
+
+        sendChatBtn.addEventListener('click', sendMessage);
+        chatInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Initialize the app
+        window.onload = setupFirebase;
+    </script>
+    <style>
+        :root {
+            --bg-color: #0d0116;
+            --card-front-color: #a36b9b;
+            --card-back-color: #6C2B63;
+            --text-color: #2a0b38;
+            --accent-color: #D697C1;
+            --modal-bg: #220d36;
+        }
+
+        body {
+            font-family: 'Lato', sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            text-align: center;
+            background-image: linear-gradient(135deg, #150024 0%, #0d0116 100%);
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 2rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.05);
+            padding: 2.5rem;
+            max-width: 90vw;
+            width: 500px;
+            margin: 2rem auto;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .premium-title {
+            font-family: 'Playfair Display', serif;
+            letter-spacing: 0.1rem;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+            font-weight: bold;
+        }
+
+        .mode-button {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease-in-out;
+        }
+
+        .mode-button.active {
+            background-color: #8a2be2;
+            color: white;
+            box-shadow: 0 0 15px rgba(138, 43, 226, 0.5);
+        }
+
+        .card-wrapper {
+            width: 300px;
+            height: 450px;
+            perspective: 1000px;
+            margin: 0 auto;
+            cursor: pointer;
+        }
+        
+        .card-inner {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 1.2s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+            border-radius: 1.5rem;
+            
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            border-radius: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .card-front {
+            background: var(--card-front-color);
+            color: var(--text-color);
+            transform: rotateY(180deg);
+        }
+
+        .card-back {
+            background-image: linear-gradient(45deg, #6C2B63, #381a4d);
+            color: white;
+        }
+
+        .card-inner.flipped {
+            transform: rotateY(180deg);
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+        }
+
+        .modal-content {
+            background-color: var(--modal-bg);
+            margin: 5% auto;
+            padding: 2rem;
+            border-radius: 1.5rem;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            max-width: 90vw;
+            width: 500px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        .close {
+            color: var(--accent-color);
+            position: absolute;
+            top: 1rem;
+            right: 1.5rem;
+            font-size: 2rem;
+            font-weight: bold;
+        }
+        .close:hover, .close:focus {
+            color: white;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .list-container {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .list-container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .list-container::-webkit-scrollbar-thumb {
+            background-color: #6C2B63;
+            border-radius: 3px;
+        }
+        
+        .glow-border {
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 0 15px rgba(138, 43, 226, 0.3);
+        }
+
+        .gradient-button {
+            background-image: linear-gradient(45deg, #A36B9B, #D697C1);
+            color: #1a0a20;
+            text-shadow: none;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease-in-out;
+            font-weight: 700;
+        }
+        .gradient-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+            background-image: linear-gradient(45deg, #D697C1, #A36B9B);
+        }
+
+    </style>
+</head>
+<body class="p-6 md:p-12">
+    <!-- Main Game Container -->
+    <div id="game-container" class="container">
+        <h1 id="game-title" class="text-4xl premium-title mb-4">Hot Hand 🔥</h1>
+        <p id="game-subtitle" class="text-sm mb-8 italic text-purple-200 font-light">A game for two to heat things up.</p>
+        
+        <!-- Game Setup Screen -->
+        <div id="game-setup" class="flex flex-col items-center">
+            <p class="text-lg mb-4 text-gray-300 font-bold">Choose your game type:</p>
+            <div class="flex space-x-4 mb-8">
+                <button id="mode-in-person" class="px-6 py-3 rounded-full font-bold transition-all duration-300 mode-button active">In-Person</button>
+                <button id="mode-virtual" class="px-6 py-3 rounded-full font-bold transition-all duration-300 mode-button">Virtual</button>
+            </div>
+            <button id="create-game-btn" class="gradient-button w-full mb-4 px-8 py-4 rounded-full">Create New Game</button>
+            <p class="text-sm text-gray-400 my-4 uppercase tracking-widest">or join a game</p>
+            <div class="flex w-full mb-4">
+                <input id="game-id-input" type="text" placeholder="Enter Game ID" class="flex-1 p-3 rounded-l-lg bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-500 uppercase">
+                <button id="join-game-btn" class="bg-purple-500 hover:bg-purple-600 text-white font-bold p-3 rounded-r-lg transition-transform transform">Join</button>
+            </div>
+            <div id="status-message" class="text-sm mt-2 text-yellow-300"></div>
+        </div>
+
+        <!-- Game Area -->
+        <div id="game-area" class="hidden flex-col items-center">
+            <div class="w-full flex justify-between items-center mb-4">
+                <button id="leave-game-btn" class="bg-transparent text-gray-400 hover:text-red-400 transition-colors duration-300 px-2 py-1 text-sm font-bold">Exit</button>
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm text-gray-300">Game ID:</span>
+                    <span id="game-id-display" class="text-md font-bold text-yellow-300 uppercase tracking-widest"></span>
+                    <button id="copy-link-btn" class="bg-transparent border-2 border-accent-color text-accent-color hover:bg-accent-color hover:text-white transition-colors duration-300 px-2 py-1 rounded-full text-xs">Copy</button>
+                </div>
+            </div>
+
+            <!-- Player List -->
+            <div class="w-full p-2 mb-4 bg-black/20 rounded-lg glow-border">
+                <h3 class="text-xs text-gray-400 uppercase tracking-widest mb-2">Players</h3>
+                <ul id="player-list" class="flex justify-center space-x-2 text-xs text-white"></ul>
+            </div>
+            
+            <div id="card-wrapper" class="card-wrapper my-8">
+                <div id="card-inner" class="card-inner">
+                    <div class="card-front">
+                        <p id="card-text" class="text-2xl font-bold text-center leading-relaxed"></p>
+                    </div>
+                    <div class="card-back">
+                        <i class="fa-solid fa-heart text-6xl text-red-500"></i>
+                        <p id="dare-btn-text" class="mt-4 text-sm font-bold tracking-widest uppercase">Feeling lucky?</p>
+                    </div>
+                </div>
+            </div>
+            <button id="show-dare-btn" class="bg-transparent border-2 border-accent-color text-accent-color hover:bg-accent-color hover:text-white transition-colors duration-300 px-6 py-2 rounded-full mt-4 font-bold">Edit Dares</button>
+
+            <!-- Dare History and Chat Log -->
+            <div class="w-full grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
+                <div class="p-4 bg-black/20 rounded-lg glow-border flex flex-col">
+                    <h3 class="text-sm text-gray-400 uppercase tracking-widest mb-2">Dare History</h3>
+                    <ul id="dare-history-list" class="flex-1 list-container space-y-2 text-left"></ul>
+                </div>
+                <div class="p-4 bg-black/20 rounded-lg glow-border flex flex-col h-full">
+                    <h3 class="text-sm text-gray-400 uppercase tracking-widest mb-2">Conversation</h3>
+                    <div id="chat-log" class="flex-1 list-container overflow-y-auto space-y-2 p-2"></div>
+                    <div class="flex mt-4">
+                        <input id="chat-input" type="text" placeholder="Send a message..." class="flex-1 p-2 rounded-l-lg bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <button id="send-chat-btn" class="bg-purple-500 hover:bg-purple-600 text-white font-bold p-2 rounded-r-lg transition-transform transform">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Dares Modal -->
+    <div id="dare-modal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="text-3xl premium-title mb-4 text-red-400">Customize Your Dares</h2>
+            <p class="text-purple-300 mb-6 font-light">Add or remove dares to make the game your own!</p>
+            
+            <div class="mb-6">
+                <input type="text" id="dare-input" placeholder="Enter a new dare..." class="w-full p-3 rounded-lg bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                <button id="add-dare-btn" class="w-full gradient-button py-3 px-4 rounded-lg mt-4">Add Dare</button>
+            </div>
+            
+            <ul id="dare-list" class="list-container space-y-2 pr-2"></ul>
+        </div>
+    </div>
+    
+</body>
+</html>
